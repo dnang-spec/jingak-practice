@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="대한불교진각종 수행 도우미 - 일상 속 수행을 돕는 웹 애플리케이션">
+    <meta name="theme-color" content="#f59e0b">
+    <title>진각종 수행 도우미 🙏</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🙏</text></svg>">
+    
+    <!-- PWA 설정 -->
+    <link rel="manifest" href="data:application/json,{
+        'name': '진각종 수행 도우미',
+        'short_name': '수행도우미',
+        'start_url': '.',
+        'display': 'standalone',
+        'background_color': '#fffbeb',
+        'theme_color': '#f59e0b',
+        'description': '일상 속 수행을 돕는 앱',
+        'icons': [{
+            'src': 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🙏</text></svg>',
+            'sizes': '512x512',
+            'type': 'image/svg+xml'
+        }]
+    }">
+    
+    <!-- React & Dependencies -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+        }
+        
+        /* 로딩 애니메이션 */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .animate-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        // Lucide Icons Components
+        const Bell = () => <i data-lucide="bell"></i>;
+        const BookOpen = () => <i data-lucide="book-open"></i>;
+        const Clock = () => <i data-lucide="clock"></i>;
+        const Edit3 = () => <i data-lucide="edit-3"></i>;
+        const Sparkles = () => <i data-lucide="sparkles"></i>;
+
+        const JingakPracticeApp = () => {
+          const [activeTab, setActiveTab] = useState('timer');
+          const [isTimerRunning, setIsTimerRunning] = useState(false);
+          const [timerSeconds, setTimerSeconds] = useState(0);
+          const [timerRecords, setTimerRecords] = useState([]);
+          const [showSaveModal, setShowSaveModal] = useState(false);
+          const [recordNote, setRecordNote] = useState('');
+          const [reminderInterval, setReminderInterval] = useState(60);
+          const [lastReminder, setLastReminder] = useState(Date.now());
+          const [diary, setDiary] = useState('');
+          const [diaryEntries, setDiaryEntries] = useState([]);
+          const [gangdobu, setGangdobu] = useState({
+            date: new Date().toLocaleDateString('ko-KR'),
+            morning: '',
+            lunch: '',
+            evening: '',
+            reflection: ''
+          });
+          const [gangdobuEntries, setGangdobuEntries] = useState([]);
+          const [isLoading, setIsLoading] = useState(true);
+
+          const dailyTeachings = [
+            "마음을 비우면 모든 것이 채워집니다. 옴 마니 반메 훔",
+            "일상의 모든 순간이 수행의 기회입니다.",
+            "진언 염송은 마음의 번뇌를 정화합니다.",
+            "신밀·구밀·의밀, 삼밀이 하나 되는 순간 깨달음이 있습니다.",
+            "시시불공 처처불공, 언제 어디서나 부처님과 함께합니다.",
+            "육자대명왕진언의 힘으로 자비와 지혜를 키워갑니다.",
+            "오늘 하루도 감사한 마음으로 수행정진하십시오."
+          ];
+
+          const getDailyTeaching = () => {
+            const today = new Date().toDateString();
+            const index = today.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % dailyTeachings.length;
+            return dailyTeachings[index];
+          };
+
+          // Storage 대신 localStorage 사용
+          useEffect(() => {
+            const loadData = () => {
+              try {
+                const timerData = localStorage.getItem('jingak-timer-records');
+                if (timerData) setTimerRecords(JSON.parse(timerData));
+
+                const diaryData = localStorage.getItem('jingak-diary-entries');
+                if (diaryData) setDiaryEntries(JSON.parse(diaryData));
+
+                const gangdobuData = localStorage.getItem('jingak-gangdobu-entries');
+                if (gangdobuData) setGangdobuEntries(JSON.parse(gangdobuData));
+              } catch (error) {
+                console.log('데이터 불러오기 오류:', error);
+              } finally {
+                setIsLoading(false);
+              }
+            };
+            loadData();
+          }, []);
+
+          useEffect(() => {
+            if (!isLoading && timerRecords.length > 0) {
+              localStorage.setItem('jingak-timer-records', JSON.stringify(timerRecords));
+            }
+          }, [timerRecords, isLoading]);
+
+          useEffect(() => {
+            if (!isLoading && diaryEntries.length > 0) {
+              localStorage.setItem('jingak-diary-entries', JSON.stringify(diaryEntries));
+            }
+          }, [diaryEntries, isLoading]);
+
+          useEffect(() => {
+            if (!isLoading && gangdobuEntries.length > 0) {
+              localStorage.setItem('jingak-gangdobu-entries', JSON.stringify(gangdobuEntries));
+            }
+          }, [gangdobuEntries, isLoading]);
+
+          useEffect(() => {
+            const interval = setInterval(() => {
+              if (isTimerRunning) {
+                setTimerSeconds(prev => prev + 1);
+              }
+            }, 1000);
+            return () => clearInterval(interval);
+          }, [isTimerRunning]);
+
+          useEffect(() => {
+            const interval = setInterval(() => {
+              const now = Date.now();
+              if (now - lastReminder >= reminderInterval * 60 * 1000) {
+                if (Notification.permission === 'granted') {
+                  new Notification('수행 시간입니다', {
+                    body: '잠시 시간을 내어 진언을 염송해보세요. 옴 마니 반메 훔',
+                    icon: '🙏'
+                  });
+                }
+                setLastReminder(now);
+              }
+            }, 60000);
+            return () => clearInterval(interval);
+          }, [lastReminder, reminderInterval]);
+
+          const requestNotificationPermission = () => {
+            if ('Notification' in window && Notification.permission === 'default') {
+              Notification.requestPermission();
+            }
+          };
+
+          const formatTime = (seconds) => {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+          };
+
+          const saveTimerRecord = () => {
+            if (timerSeconds > 0) {
+              const record = {
+                date: new Date().toLocaleDateString('ko-KR'),
+                time: new Date().toLocaleTimeString('ko-KR'),
+                duration: timerSeconds,
+                durationFormatted: formatTime(timerSeconds),
+                note: recordNote
+              };
+              setTimerRecords([record, ...timerRecords]);
+              setShowSaveModal(false);
+              setRecordNote('');
+              setTimerSeconds(0);
+              setIsTimerRunning(false);
+              alert('수행 기록이 저장되었습니다.');
+            }
+          };
+
+          const openSaveModal = () => {
+            if (timerSeconds > 0) {
+              setIsTimerRunning(false);
+              setShowSaveModal(true);
+            } else {
+              alert('수행 시간이 기록되지 않았습니다.');
+            }
+          };
+
+          const saveDiary = () => {
+            if (diary.trim()) {
+              const entry = {
+                date: new Date().toLocaleDateString('ko-KR'),
+                time: new Date().toLocaleTimeString('ko-KR'),
+                content: diary
+              };
+              setDiaryEntries([entry, ...diaryEntries]);
+              setDiary('');
+              alert('수행 일기가 저장되었습니다.');
+            }
+          };
+
+          const saveGangdobu = () => {
+            if (gangdobu.morning || gangdobu.lunch || gangdobu.evening || gangdobu.reflection) {
+              const entry = {
+                ...gangdobu,
+                savedAt: new Date().toLocaleTimeString('ko-KR')
+              };
+              setGangdobuEntries([entry, ...gangdobuEntries]);
+              setGangdobu({
+                date: new Date().toLocaleDateString('ko-KR'),
+                morning: '',
+                lunch: '',
+                evening: '',
+                reflection: ''
+              });
+              alert('강도부가 저장되었습니다.');
+            } else {
+              alert('최소 한 항목 이상 작성해주세요.');
+            }
+          };
+
+          // Lucide icons 초기화
+          useEffect(() => {
+            if (window.lucide) {
+              window.lucide.createIcons();
+            }
+          });
+
+          return (
+            <div className="min-h-screen bg-gradient-to-br from-amber-50 to-orange-50">
+              {isLoading ? (
+                <div className="flex items-center justify-center min-h-screen">
+                  <div className="text-center">
+                    <div className="text-6xl mb-4">🙏</div>
+                    <p className="text-amber-700 font-semibold">로딩 중...</p>
+                  </div>
+                </div>
+              ) : (
+              <div className="max-w-4xl mx-auto p-4">
+                {/* Header */}
+                <div className="bg-gradient-to-r from-amber-600 to-orange-600 text-white rounded-t-2xl p-6 shadow-lg">
+                  <h1 className="text-3xl font-bold text-center mb-2">🙏 진각종 수행 도우미</h1>
+                  <p className="text-center text-amber-100">옴마니반메훔</p>
+                </div>
+
+                {/* Daily Teaching */}
+                <div className="bg-white p-6 border-x border-amber-200 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <Sparkles />
+                    <div>
+                      <p className="text-sm text-amber-600 font-semibold mb-1">오늘의 법문</p>
+                      <p className="text-gray-700 leading-relaxed">{getDailyTeaching()}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Navigation Tabs */}
+                <div className="bg-white border-x border-amber-200 flex overflow-x-auto">
+                  {[
+                    { id: 'timer', label: '수행 타이머', icon: '⏱️' },
+                    { id: 'reminder', label: '알림 설정', icon: '🔔' },
+                    { id: 'guide', label: '수행 가이드', icon: '📖' },
+                    { id: 'gangdobu', label: '강도부', icon: '📋' },
+                    { id: 'diary', label: '수행 일기', icon: '✍️' }
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex-1 min-w-max px-4 py-3 text-sm font-medium transition-colors ${
+                        activeTab === tab.id
+                          ? 'bg-amber-100 text-amber-800 border-b-2 border-amber-600'
+                          : 'text-gray-600 hover:bg-amber-50'
+                      }`}
+                    >
+                      <span className="mr-2">{tab.icon}</span>
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Content Area */}
+                <div className="bg-white rounded-b-2xl p-6 border border-t-0 border-amber-200 shadow-lg min-h-96">
+                  
+                  {/* Timer Tab */}
+                  {activeTab === 'timer' && (
+                    <div className="space-y-6">
+                      <div className="text-center">
+                        <h2 className="text-2xl font-bold text-gray-800 mb-4">수행 타이머</h2>
+                        <div className="bg-gradient-to-br from-amber-100 to-orange-100 rounded-2xl p-12 mb-6">
+                          <div className="text-6xl font-bold text-amber-700 mb-4">
+                            {formatTime(timerSeconds)}
+                          </div>
+                          <Clock />
+                        </div>
+                        
+                        <div className="flex gap-4 justify-center flex-wrap">
+                          <button
+                            onClick={() => setIsTimerRunning(!isTimerRunning)}
+                            className={`${
+                              isTimerRunning
+                                ? 'bg-red-500 hover:bg-red-600'
+                                : 'bg-green-500 hover:bg-green-600'
+                            } text-white font-bold py-3 px-8 rounded-full shadow-lg transition`}
+                          >
+                            {isTimerRunning ? '일시정지' : '시작'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setIsTimerRunning(false);
+                              setTimerSeconds(0);
+                            }}
+                            className="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition"
+                          >
+                            초기화
+                          </button>
+                          <button
+                            onClick={openSaveModal}
+                            className="bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition"
+                          >
+                            기록 저장
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Save Modal */}
+                      {showSaveModal && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl">
+                            <h3 className="text-xl font-bold text-gray-800 mb-4">수행 기록 저장</h3>
+                            <div className="mb-4">
+                              <p className="text-sm text-gray-600 mb-2">수행 시간: <span className="font-bold text-amber-600">{formatTime(timerSeconds)}</span></p>
+                              <label className="block text-sm font-medium text-gray-700 mb-2">
+                                메모 (선택사항)
+                              </label>
+                              <textarea
+                                value={recordNote}
+                                onChange={(e) => setRecordNote(e.target.value)}
+                                placeholder="오늘의 수행 소감이나 특이사항을 남겨보세요..."
+                                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                                rows={4}
+                              />
+                            </div>
+                            <div className="flex gap-3">
+                              <button
+                                onClick={saveTimerRecord}
+                                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-6 rounded-lg transition"
+                              >
+                                저장
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setShowSaveModal(false);
+                                  setRecordNote('');
+                                }}
+                                className="flex-1 bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 px-6 rounded-lg transition"
+                              >
+                                취소
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="bg-amber-50 rounded-lg p-6">
+                        <h3 className="font-semibold text-gray-800 mb-3">추천 수행 시간</h3>
+                        <div className="space-y-2 text-sm text-gray-700">
+                          <p>• 아침 수행: 10-15분 (하루를 시작하며)</p>
+                          <p>• 점심 수행: 5-10분 (마음을 정돈하며)</p>
+                          <p>• 저녁 수행: 15-20분 (하루를 마무리하며)</p>
+                        </div>
+                      </div>
+
+                      {/* Timer Records */}
+                      <div className="space-y-4">
+                        <h3 className="font-semibold text-gray-800">수행 기록</h3>
+                        {timerRecords.length === 0 ? (
+                          <p className="text-center text-gray-500 py-8">아직 저장된 수행 기록이 없습니다.</p>
+                        ) : (
+                          <div className="space-y-3">
+                            {timerRecords.map((record, index) => (
+                              <div key={index} className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-lg p-4">
+                                <div className="flex justify-between items-start mb-2">
+                                  <div className="flex items-center gap-2">
+                                    <Clock />
+                                    <span className="text-lg font-bold text-amber-700">{record.durationFormatted}</span>
+                                  </div>
+                                  <div className="text-right">
+                                    <div className="text-sm font-medium text-gray-700">{record.date}</div>
+                                    <div className="text-xs text-gray-500">{record.time}</div>
+                                  </div>
+                                </div>
+                                {record.note && (
+                                  <div className="bg-white bg-opacity-60 rounded p-3 mt-2">
+                                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{record.note}</p>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Reminder Tab */}
+                  {activeTab === 'reminder' && (
+                    <div className="space-y-6">
+                      <div className="text-center">
+                        <Bell />
+                        <h2 className="text-2xl font-bold text-gray-800 mb-4">수행 알림 설정</h2>
+                      </div>
+
+                      <div className="bg-amber-50 rounded-lg p-6 space-y-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">
+                            알림 간격 (분)
+                          </label>
+                          <select
+                            value={reminderInterval}
+                            onChange={(e) => setReminderInterval(parseInt(e.target.value))}
+                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                          >
+                            <option value={30}>30분마다</option>
+                            <option value={60}>1시간마다</option>
+                            <option value={120}>2시간마다</option>
+                            <option value={180}>3시간마다</option>
+                          </select>
+                        </div>
+
+                        <button
+                          onClick={requestNotificationPermission}
+                          className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-6 rounded-lg transition"
+                        >
+                          알림 권한 허용하기
+                        </button>
+
+                        <div className="text-sm text-gray-600 space-y-2 mt-4">
+                          <p>💡 알림이 활성화되면 설정한 간격마다 수행을 상기시켜드립니다.</p>
+                          <p>🔔 출퇴근, 식사 시간 등 일상의 순간에 함께합니다.</p>
+                        </div>
+                      </div>
+
+                      <div className="bg-white border border-amber-200 rounded-lg p-6">
+                        <h3 className="font-semibold text-gray-800 mb-3">추천 수행 시간대</h3>
+                        <div className="space-y-2 text-sm text-gray-700">
+                          <p>🌅 아침 6-7시: 하루를 여는 수행</p>
+                          <p>☀️ 정오 12시: 점심 전 마음 정돈</p>
+                          <p>🌆 저녁 6-7시: 퇴근 후 마음 다스림</p>
+                          <p>🌙 밤 9-10시: 하루를 마무리하는 수행</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Guide Tab */}
+                  {activeTab === 'guide' && (
+                    <div className="space-y-6">
+                      <div className="text-center mb-6">
+                        <BookOpen />
+                        <h2 className="text-2xl font-bold text-gray-800">삼밀관행 수행 가이드</h2>
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="bg-gradient-to-r from-red-50 to-red-100 rounded-lg p-6 border-l-4 border-red-500">
+                          <h3 className="text-xl font-bold text-red-800 mb-3">🙏 신밀 (身密)</h3>
+                          <p className="text-gray-700 mb-3">몸으로 하는 수행 - 손으로 인계를 맺습니다</p>
+                          <ul className="text-sm text-gray-600 space-y-1 ml-4">
+                            <li>• 합장하며 마음을 모읍니다</li>
+                            <li>• 정좌 자세로 몸을 바르게 합니다</li>
+                            <li>• 염송을 통해 정진합니다</li>
+                          </ul>
+                        </div>
+
+                        <div className="bg-gradient-to-r from-blue-50 to-blue-100 rounded-lg p-6 border-l-4 border-blue-500">
+                          <h3 className="text-xl font-bold text-blue-800 mb-3">🗣️ 구밀 (口密)</h3>
+                          <p className="text-gray-700 mb-3">입으로 하는 수행 - 진언을 염송합니다</p>
+                          <div className="bg-white rounded-lg p-4 my-3">
+                            <p className="text-center text-2xl font-bold text-blue-700">옴 마니 반메 훔</p>
+                            <p className="text-center text-sm text-gray-600 mt-2">Om Mani Padme Hum</p>
+                          </div>
+                          <ul className="text-sm text-gray-600 space-y-1 ml-4">
+                            <li>• 육자대명왕진언을 마음으로 염송합니다</li>
+                            <li>• 소리 내어 또는 마음속으로 외웁니다</li>
+                            <li>• 일상의 모든 순간에 진언을 지속합니다</li>
+                          </ul>
+                        </div>
+
+                        <div className="bg-gradient-to-r from-purple-50 to-purple-100 rounded-lg p-6 border-l-4 border-purple-500">
+                          <h3 className="text-xl font-bold text-purple-800 mb-3">💭 의밀 (意密)</h3>
+                          <p className="text-gray-700 mb-3">마음으로 하는 수행 - 부처님을 관상합니다</p>
+                          <ul className="text-sm text-gray-600 space-y-1 ml-4">
+                            <li>• 마음속에 부처님의 모습을 그립니다</li>
+                            <li>• 자비와 지혜를 관조합니다</li>
+                            <li>• 번뇌를 내려놓고 청정심을 유지합니다</li>
+                          </ul>
+                        </div>
+
+                        <div className="bg-amber-50 rounded-lg p-6 border-2 border-amber-300">
+                          <h3 className="text-lg font-bold text-amber-800 mb-3">✨ 시시불공 처처불공</h3>
+                          <p className="text-gray-700">
+                            진각종의 수행은 특정한 시간과 장소에 구애받지 않습니다. 
+                            일상생활 속에서 언제 어디서나 삼밀을 실천하며 부처님과 함께하는 것이 핵심입니다.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Gangdobu Tab */}
+                  {activeTab === 'gangdobu' && (
+                    <div className="space-y-6">
+                      <div className="text-center mb-6">
+                        <div className="text-5xl mb-4">📋</div>
+                        <h2 className="text-2xl font-bold text-gray-800">강도부 작성</h2>
+                        <p className="text-sm text-gray-600 mt-2">하루의 수행을 기록하고 반성하는 시간</p>
+                      </div>
+
+                      <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-lg p-6 border-2 border-amber-200">
+                        <div className="flex justify-between items-center mb-4">
+                          <h3 className="text-lg font-bold text-amber-800">오늘의 강도부</h3>
+                          <span className="text-sm text-amber-600">{gangdobu.date}</span>
+                        </div>
+
+                        <div className="mb-4">
+                          <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                            <span className="text-xl mr-2">🌅</span>
+                            아침 수행 (6-9시)
+                          </label>
+                          <textarea
+                            value={gangdobu.morning}
+                            onChange={(e) => setGangdobu({...gangdobu, morning: e.target.value})}
+                            placeholder="아침에 어떤 수행을 하셨나요? (진언 염송, 명상, 예불 등)"
+                            className="w-full px-4 py-3 border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                            rows={3}
+                          />
+                        </div>
+
+                        <div className="mb-4">
+                          <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                            <span className="text-xl mr-2">☀️</span>
+                            점심 수행 (11-13시)
+                          </label>
+                          <textarea
+                            value={gangdobu.lunch}
+                            onChange={(e) => setGangdobu({...gangdobu, lunch: e.target.value})}
+                            placeholder="점심 시간의 수행 내용을 기록하세요"
+                            className="w-full px-4 py-3 border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                            rows={3}
+                          />
+                        </div>
+
+                        <div className="mb-4">
+                          <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                            <span className="text-xl mr-2">🌆</span>
+                            저녁 수행 (18-21시)
+                          </label>
+                          <textarea
+                            value={gangdobu.evening}
+                            onChange={(e) => setGangdobu({...gangdobu, evening: e.target.value})}
+                            placeholder="저녁 수행과 하루 마무리 내용을 적어주세요"
+                            className="w-full px-4 py-3 border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                            rows={3}
+                          />
+                        </div>
+
+                        <div className="mb-4">
+                          <label className="flex items-center text-sm font-medium text-gray-700 mb-2">
+                            <span className="text-xl mr-2">💭</span>
+                            하루 반성 및 소감
+                          </label>
+                          <textarea
+                            value={gangdobu.reflection}
+                            onChange={(e) => setGangdobu({...gangdobu, reflection: e.target.value})}
+                            placeholder="오늘 하루를 돌아보며 느낀 점, 개선할 점, 감사한 일 등을 적어보세요"
+                            className="w-full px-4 py-3 border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                            rows={4}
+                          />
+                        </div>
+
+                        <button
+                          onClick={saveGangdobu}
+                          className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold py-3 px-6 rounded-lg transition shadow-lg"
+                        >
+                          강도부 저장하기
+                        </button>
+                      </div>
+
+                      <div className="bg-blue-50 rounded-lg p-4 border border-blue-200">
+                        <h3 className="font-semibold text-blue-900 mb-2">💡 강도부란?</h3>
+                        <p className="text-sm text-blue-800 mb-2">
+                          강도부(降道簿)는 수행자가 하루 동안의 수행 내용과 마음가짐을 기록하고 반성하는 수행 일지입니다.
+                        </p>
+                        <ul className="text-sm text-blue-700 space-y-1 ml-4">
+                          <li>• 매일 규칙적인 수행 습관을 만듭니다</li>
+                          <li>• 자신의 수행 과정을 돌아봅니다</li>
+                          <li>• 일상 속 불공 실천을 점검합니다</li>
+                          <li>• 수행의 발전을 확인할 수 있습니다</li>
+                        </ul>
+                      </div>
+
+                      <div className="space-y-4">
+                        <h3 className="font-semibold text-gray-800">이전 강도부 기록</h3>
+                        {gangdobuEntries.length === 0 ? (
+                          <p className="text-center text-gray-500 py-8">아직 작성한 강도부가 없습니다.</p>
+                        ) : (
+                          gangdobuEntries.map((entry, index) => (
+                            <div key={index} className="bg-white border-2 border-amber-200 rounded-lg p-5">
+                              <div className="flex justify-between items-start mb-4 border-b border-amber-100 pb-2">
+                                <span className="text-base font-bold text-amber-700">{entry.date}</span>
+                                <span className="text-xs text-gray-500">{entry.savedAt}</span>
+                              </div>
+                              
+                              {entry.morning && (
+                                <div className="mb-3">
+                                  <p className="text-sm font-semibold text-gray-700 mb-1">🌅 아침 수행</p>
+                                  <p className="text-sm text-gray-600 whitespace-pre-wrap pl-4">{entry.morning}</p>
+                                </div>
+                              )}
+                              
+                              {entry.lunch && (
+                                <div className="mb-3">
+                                  <p className="text-sm font-semibold text-gray-700 mb-1">☀️ 점심 수행</p>
+                                  <p className="text-sm text-gray-600 whitespace-pre-wrap pl-4">{entry.lunch}</p>
+                                </div>
+                              )}
+                              
+                              {entry.evening && (
+                                <div className="mb-3">
+                                  <p className="text-sm font-semibold text-gray-700 mb-1">🌆 저녁 수행</p>
+                                  <p className="text-sm text-gray-600 whitespace-pre-wrap pl-4">{entry.evening}</p>
+                                </div>
+                              )}
+                              
+                              {entry.reflection && (
+                                <div className="bg-amber-50 rounded-lg p-3 mt-3">
+                                  <p className="text-sm font-semibold text-amber-800 mb-1">💭 하루 반성</p>
+                                  <p className="text-sm text-gray-700 whitespace-pre-wrap">{entry.reflection}</p>
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Diary Tab */}
+                  {activeTab === 'diary' && (
+                    <div className="space-y-6">
+                      <div className="text-center mb-6">
+                        <Edit3 />
+                        <h2 className="text-2xl font-bold text-gray-800">수행 일기</h2>
+                      </div>
+
+                      <div className="bg-amber-50 rounded-lg p-6">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">
+                          오늘의 수행 소감
+                        </label>
+                        <textarea
+                          value={diary}
+                          onChange={(e) => setDiary(e.target.value)}
+                          placeholder="오늘의 수행 경험을 기록해보세요..."
+                          className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                          rows={6}
+                        />
+                        <button
+                          onClick={saveDiary}
+                          className="mt-4 w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 px-6 rounded-lg transition"
+                        >
+                          저장하기
+                        </button>
+                      </div>
+
+                      <div className="space-y-4">
+                        <h3 className="font-semibold text-gray-800">이전 기록</h3>
+                        {diaryEntries.length === 0 ? (
+                          <p className="text-center text-gray-500 py-8">아직 작성한 일기가 없습니다.</p>
+                        ) : (
+                          diaryEntries.map((entry, index) => (
+                            <div key={index} className="bg-white border border-amber-200 rounded-lg p-4">
+                              <div className="flex justify-between items-start mb-2">
+                                <span className="text-sm font-medium text-amber-600">{entry.date}</span>
+                                <span className="text-xs text-gray-500">{entry.time}</span>
+                              </div>
+                              <p className="text-gray-700 whitespace-pre-wrap">{entry.content}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="text-center mt-6 text-sm text-gray-600">
+                  <p>🙏 대한불교진각종 수행 도우미</p>
+                  <p className="mt-1">옴마니반메훔</p>
+                </div>
+              </div>
+              )}
+            </div>
+          );
+        };
+
+        ReactDOM.render(<JingakPracticeApp />, document.getElementById('root'));
+        
+        // Lucide icons 초기화
+        setTimeout(() => {
+          if (window.lucide) {
+            window.lucide.createIcons();
+          }
+        }, 100);
+    </script>
+</body>
+</html>
